@@ -346,3 +346,20 @@ test("the CLI reads the root, policy and report folder from options", (t) => {
   assert.equal(JSON.parse(list.out).findings[0].id, findings[0].id);
   assert.equal(run(cwd, "explain", findings[0].id, ...opts).status, 0);
 });
+test("a page size of zero prints only the summary", (t) => {
+  const root = project(t, {
+    "a/x.ts": 'import "./missing"',
+    "colint.config.json": '{"entrypoints":["a/x.ts"]}',
+  });
+  const text = run(root, "check", "--limit", "0");
+  assert.equal(text.status, 1, text.err);
+  assert.match(text.out, /^1 errors in 1 files scanned\. 1 match\./);
+  assert.doesNotMatch(text.out, /missing|Next cursor/);
+  const json = run(root, "check", "--limit", "0", "--json");
+  assert.equal(json.status, 1, json.err);
+  const page = JSON.parse(json.out);
+  assert.deepEqual([page.total, page.findings, page.next], [1, [], 0]);
+  writeFileSync(root + "/a/x.ts", "");
+  assert.equal(run(root, "check", "--limit", "0").status, 0);
+  assert.equal(run(root, "check", "--limit", "-1").status, 2);
+});

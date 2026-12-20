@@ -70,7 +70,7 @@ async function main() {
     cursor = Number(o.cursor ?? 0);
   if (
     !Number.isSafeInteger(limit) ||
-    limit < 1 ||
+    limit < 0 ||
     !Number.isSafeInteger(cursor) ||
     cursor < 0
   )
@@ -192,7 +192,7 @@ async function main() {
     for (const [key, value] of Object.entries(info))
       lines.push(key + " " + value);
     lines.push("Report " + report);
-    if (next !== null)
+    if (next !== null && page.length)
       lines.push(
         "Next cursor " +
           next +
