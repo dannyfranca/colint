@@ -361,3 +361,53 @@ test("TypeScript paths from a referenced project apply to its files", (t) => {
     [["unresolved", "@app/missing"]],
   );
 });
+test("a named override with targets turns off only the findings into those targets", (t) => {
+  const root = project(t, {
+    "src/i18n/text.ts": "export const text = 1",
+    "src/ui/button.ts": "export const button = 1",
+    "src/page/view.ts": 'import "../i18n/text.ts"; import "../ui/button.ts"',
+    "src/page/other.ts": 'import "../i18n/text.ts"',
+  });
+  const visibility = (overrides: object[]) =>
+    check(root, { entrypoints: ["src/page/*.ts"], overrides } as never)
+      .findings.filter((f) => f.rule === "directory-visibility")
+      .map((f) => [f.file, f.target])
+      .sort();
+  assert.deepEqual(
+    visibility([
+      {
+        name: "#1 move the text to a shared directory",
+        files: ["src/page/view.ts"],
+        targets: ["src/i18n/**"],
+        rules: { "directory-visibility": "off" },
+      },
+    ]),
+    [
+      ["src/page/other.ts", "src/i18n/text.ts"],
+      ["src/page/view.ts", "src/ui/button.ts"],
+    ],
+  );
+  assert.deepEqual(
+    visibility([
+      { files: ["src/**"], rules: { "directory-visibility": "off" } },
+      {
+        files: ["src/page/view.ts"],
+        targets: ["src/ui/**"],
+        rules: { "directory-visibility": "error" },
+      },
+    ]),
+    [["src/page/view.ts", "src/ui/button.ts"]],
+  );
+});
+test("an override with targets can change only rules", (t) => {
+  const root = project(t, { "a.ts": "" });
+  assert.throws(
+    () =>
+      check(root, {
+        overrides: [
+          { files: ["a.ts"], targets: ["b.ts"], entrypoints: ["a.ts"] },
+        ],
+      } as never),
+    /targets can change only rules/,
+  );
+});

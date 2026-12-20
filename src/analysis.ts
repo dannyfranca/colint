@@ -1,7 +1,7 @@
 import { join } from "node:path";
 import { cycles } from "./cycles.ts";
 import { createHash } from "node:crypto";
-import { matches, type Rule } from "./config.ts";
+import { matches, ruleFor, type Rule } from "./config.ts";
 import { type Edge, Project, group } from "./project.ts";
 import { visible, home } from "./visibility.ts";
 export type Finding = {
@@ -31,7 +31,7 @@ export class Diagnostics {
   }
   add(data: Data, spec?: string) {
     const { file, rule, target } = data;
-    if (this.p.settings(file).rules[rule] === "off") return false;
+    if (ruleFor(rule, file, this.p.cfg, target, spec) === "off") return false;
     if (this.exempt(rule, file, target, spec)) return false;
     const key = [rule, file, target ?? "", data.destination ?? ""].join("\0");
     const n = this.ids.get(key) ?? 0;

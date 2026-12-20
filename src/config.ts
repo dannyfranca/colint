@@ -56,7 +56,14 @@ export const schema = z.strictObject({
   layers: z.record(z.string(), list).optional(),
   layerImports: z.record(z.string(), list).optional(),
   overrides: z
-    .array(z.strictObject({ files: list.min(1), ...settings }))
+    .array(
+      z.strictObject({
+        name: z.string().trim().min(1).optional(),
+        files: list.min(1),
+        targets: list.min(1).optional(),
+        ...settings,
+      }),
+    )
     .optional(),
   exceptions: z.array(exception).optional(),
   external: list.optional(),
@@ -171,6 +178,18 @@ export function validate(input: Config) {
   for (const e of cfg.exceptions ?? [])
     if (e.rule === "unused-exception" || e.rule === "parse")
       throw Error("Invalid exception " + e.rule);
+  for (const o of cfg.overrides ?? [])
+    if (
+      o.targets &&
+      Object.keys(o).some(
+        (k) => !["name", "files", "targets", "rules"].includes(k),
+      )
+    )
+      throw Error(
+        "Override " +
+          (o.name ?? o.files.join(", ")) +
+          " with targets can change only rules",
+      );
   for (const x of [cfg, ...(cfg.overrides ?? [])]) {
     if (
       x.colocation?.sharedDirectories?.some(
@@ -196,7 +215,7 @@ export function settingsFor(file: string, cfg: Config) {
     colocation: { sharedDirectories: ["shared"], ...cfg.colocation },
   };
   for (const o of cfg.overrides ?? [])
-    if (matches(file, o.files)) {
+    if (!o.targets && matches(file, o.files)) {
       Object.assign(settings.rules, o.rules);
       Object.assign(settings.aliases, o.aliases);
       Object.assign(settings.colocation, o.colocation);
@@ -210,4 +229,25 @@ export function settingsFor(file: string, cfg: Config) {
           settings[field] = [...(settings[field] ?? []), ...o[field]!];
     }
   return settings;
+}
+// A target-scoped override lets two owners split the findings of one file by
+// the module that each finding reaches.
+export function ruleFor(
+  rule: Rule,
+  file: string,
+  cfg: Config,
+  target?: string,
+  spec?: string,
+) {
+  let state = cfg.rules?.[rule];
+  for (const o of cfg.overrides ?? [])
+    if (
+      o.rules?.[rule] &&
+      matches(file, o.files) &&
+      (!o.targets ||
+        matches(target ?? file, o.targets) ||
+        (!!spec && matches(spec, o.targets)))
+    )
+      state = o.rules[rule];
+  return state;
 }
