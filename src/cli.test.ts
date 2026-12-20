@@ -346,6 +346,57 @@ test("the CLI reads the root, policy and report folder from options", (t) => {
   assert.equal(JSON.parse(list.out).findings[0].id, findings[0].id);
   assert.equal(run(cwd, "explain", findings[0].id, ...opts).status, 0);
 });
+test("an override that hides no finding of a rule it turns off is reported", (t) => {
+  const policy = (overrides: unknown[]) =>
+    JSON.stringify({ entrypoints: ["a/x.ts", "b/y.ts"], overrides });
+  const root = project(t, {
+    "a/x.ts": 'import "./missing"',
+    "b/y.ts": "",
+    "colint.config.json": policy([
+      { files: ["a/**"], rules: { unresolved: "off", orphan: "off" } },
+      { files: ["b/**", "c/**"], rules: { unresolved: "off" } },
+    ]),
+  });
+  const r = run(root, "check", "--json");
+  assert.equal(r.status, 1, r.err);
+  const stale = JSON.parse(r.out).findings.filter(
+    (f: { rule: string }) => f.rule === "unused-override",
+  );
+  assert.deepEqual(
+    stale.map((f: any) => [f.file, f.override]),
+    [
+      ["a/**", { index: 0, files: ["a/**"], rule: "orphan" }],
+      ["b/**", { index: 1, files: ["b/**", "c/**"], rule: "unresolved" }],
+    ],
+  );
+  assert.match(stale[0].message, /orphan/);
+  assert.match(stale[0].message, /overrides\[0\]/);
+  assert.match(stale[1].message, /b\/\*\*, c\/\*\*/);
+  assert.equal(new Set(stale.map((f: any) => f.id)).size, 2);
+  writeFileSync(
+    root + "/colint.config.json",
+    policy([{ files: ["a/**"], rules: { unresolved: "off" } }]),
+  );
+  assert.equal(run(root, "check").status, 0);
+});
+test("only the last override that turns a rule off for a file hides its finding", (t) => {
+  const root = project(t, {
+    "a/x.ts": 'import "./missing"',
+    "colint.config.json": JSON.stringify({
+      entrypoints: ["a/x.ts"],
+      overrides: [
+        { files: ["a/**"], rules: { unresolved: "off" } },
+        { files: ["a/x.ts"], rules: { unresolved: "off" } },
+      ],
+    }),
+  });
+  const r = run(root, "check", "--json");
+  assert.equal(r.status, 1, r.err);
+  assert.deepEqual(
+    JSON.parse(r.out).findings.map((f: any) => [f.rule, f.override?.index]),
+    [["unused-override", 0]],
+  );
+});
 test("a page size of zero prints only the summary", (t) => {
   const root = project(t, {
     "a/x.ts": 'import "./missing"',
@@ -362,4 +413,32 @@ test("a page size of zero prints only the summary", (t) => {
   writeFileSync(root + "/a/x.ts", "");
   assert.equal(run(root, "check", "--limit", "0").status, 0);
   assert.equal(run(root, "check", "--limit", "-1").status, 2);
+});
+test("a target-scoped override is stale when no finding reaches its targets", (t) => {
+  const root = project(t, {
+    "a/x.ts": 'import "./missing"',
+    "colint.config.json": JSON.stringify({
+      entrypoints: ["a/x.ts"],
+      overrides: [
+        {
+          name: "issue 7",
+          files: ["a/**"],
+          targets: ["./missing"],
+          rules: { unresolved: "off" },
+        },
+        {
+          name: "issue 8",
+          files: ["a/**"],
+          targets: ["./gone"],
+          rules: { unresolved: "off" },
+        },
+      ],
+    }),
+  });
+  const r = run(root, "check", "--json");
+  assert.equal(r.status, 1, r.err);
+  const [stale, ...rest] = JSON.parse(r.out).findings;
+  assert.deepEqual(rest, []);
+  assert.equal(stale.override.name, "issue 8");
+  assert.match(stale.message, /overrides\[1\] issue 8 \(a\/\*\*\)/);
 });

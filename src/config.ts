@@ -20,6 +20,7 @@ export const rules = [
   "re-export",
   "unresolved",
   "unused-exception",
+  "unused-override",
   "parse",
 ] as const;
 export type Rule = (typeof rules)[number];
@@ -176,7 +177,11 @@ export function validate(input: Config) {
       }
   }
   for (const e of cfg.exceptions ?? [])
-    if (e.rule === "unused-exception" || e.rule === "parse")
+    if (
+      e.rule === "unused-exception" ||
+      e.rule === "unused-override" ||
+      e.rule === "parse"
+    )
       throw Error("Invalid exception " + e.rule);
   for (const o of cfg.overrides ?? [])
     if (
@@ -239,8 +244,9 @@ export function ruleFor(
   target?: string,
   spec?: string,
 ) {
-  let state = cfg.rules?.[rule];
-  for (const o of cfg.overrides ?? [])
+  let state = cfg.rules?.[rule],
+    override: number | undefined;
+  for (const [index, o] of (cfg.overrides ?? []).entries())
     if (
       o.rules?.[rule] &&
       matches(file, o.files) &&
@@ -248,6 +254,6 @@ export function ruleFor(
         matches(target ?? file, o.targets) ||
         (!!spec && matches(spec, o.targets)))
     )
-      state = o.rules[rule];
-  return state;
+      [state, override] = [o.rules[rule], index];
+  return { state, override };
 }

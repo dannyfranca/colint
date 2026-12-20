@@ -117,6 +117,13 @@ test("unused exceptions fail, shared aliases respect a local scope and entry poi
   assert.throws(() =>
     check(root, { exceptions: [{ ...cfg.exceptions[0], reason: " " }] }),
   );
+  assert.throws(
+    () =>
+      check(root, {
+        exceptions: [{ ...cfg.exceptions[0], rule: "unused-override" }],
+      }),
+    /Invalid exception unused-override/,
+  );
   assert.throws(() =>
     check(root, { workspaces: { a: ["apps/*"], b: ["apps/api"] } }),
   );

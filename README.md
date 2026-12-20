@@ -31,7 +31,7 @@ To use the private package in a different repository, run `npm pack` here after 
 
 Checks return 0 for success, 1 for findings, and 2 for execution errors. The simulation uses the current findings for its exit status. List and explain return 0 on a successful read. Select a report directory with `--out`. Use separate directories to retain multiple runs. Only plan and report update the simulation. Each run writes a new `generation` value in `report.json` and `plan.json`. The plan applies to the report only when the two values are equal. Reports contain project paths and dependency data.
 
-For agents, start with `check --json`. Output defaults to ten findings and a budget of about 8 KB. Use `list --workspace apps/shop`, `--path src/cart` or `--rule` to narrow the results. Filters do not change the check status. IDs include the rule, file, target, proposed path and occurrence number. Line changes alone do not change an ID. Use `explain ID --all` for large records. Reserve `--all` for explicit full output.
+For agents, start with `check --json`. Output defaults to ten findings and a budget of about 8 KB. Use `--limit 0` to get only the summary and the counts. The exit status does not change. Use `list --workspace apps/shop`, `--path src/cart` or `--rule` to narrow the results. Filters do not change the check status. IDs include the rule, file, target, proposed path and occurrence number. Line changes alone do not change an ID. Use `explain ID --all` for large records. Reserve `--all` for explicit full output.
 
 Use `colint check --staged` in the pre-commit hook and `colint check --fresh` in CI. Run both at the repository root. Do not pass a list of changed files. A removed import can change ownership in an unchanged file. The staged check requires Git, temporary disk space and installed dependencies. It checks the tree that a commit records, so it excludes intent-to-add files. It includes files outside a sparse checkout. It rejects unresolved merges. Colint does not check source symlinks; it checks the file that a symlink points to. It does not include submodules. A policy outside the repository uses its current disk contents. After a cancelled check, the next staged check removes the old temporary copy.
 
@@ -126,7 +126,11 @@ Set a rule to `"off"` or `"error"` under `rules`. Prefer a narrow exception with
 }
 ```
 
-An exception covers one rule. **unused-exception** fails the check when an exception has no match. Parse errors and unused exceptions cannot have exceptions.
+An exception covers one rule. **unused-exception** fails the check when an exception has no match.
+
+**unused-override** fails the check when an override turns off a rule and that rule has no finding in the files of the override. Colint reports each override and rule pair once. The message gives the position of the override in `overrides`, its file patterns and the rule. The finding has the same data in its `override` field. Its file is the first pattern of the override, so `--path` finds it with the findings of that area. When two or more overrides turn off the same rule for a file, the last override hides the finding of that file. Thus you can remove all the reported pairs together. An override that turns on a rule is not reported. Use this rule when you adopt Colint in steps: turn on all the rules, add one override for each area that is not clean, and remove the override when you fix the area. Then Colint tells you when an area is clean and its override stays in the policy.
+
+Parse errors, unused exceptions and unused overrides cannot have exceptions.
 
 ## Interpret the simulation
 

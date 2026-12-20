@@ -14,6 +14,7 @@ export type Finding = {
   destination?: string;
   consumers?: string[];
   cycle?: string[];
+  override?: { index: number; name?: string; files: string[]; rule: Rule };
   id: string;
   workspace: string;
 };
@@ -25,15 +26,33 @@ export class Diagnostics {
   p: Project;
   findings: Finding[] = [];
   used = new Set<number>();
+  hidden = new Set<string>();
   ids = new Map<string, number>();
   constructor(p: Project) {
     this.p = p;
   }
   add(data: Data, spec?: string) {
     const { file, rule, target } = data;
-    if (ruleFor(rule, file, this.p.cfg, target, spec) === "off") return false;
+    const decision = ruleFor(rule, file, this.p.cfg, target, spec);
+    if (decision.state === "off") {
+      if (decision.override !== undefined)
+        this.hidden.add(decision.override + "\0" + rule);
+      return false;
+    }
     if (this.exempt(rule, file, target, spec)) return false;
-    const key = [rule, file, target ?? "", data.destination ?? ""].join("\0");
+    // Only stale overrides add the last parts, so the IDs of other findings stay stable.
+    const key = [
+      rule,
+      file,
+      target ?? "",
+      data.destination ?? "",
+      ...(data.override
+        ? [
+            data.override.name ?? data.override.files.join("\0"),
+            data.override.rule,
+          ]
+        : []),
+    ].join("\0");
     const n = this.ids.get(key) ?? 0;
     this.ids.set(key, n + 1);
     const id = createHash("sha256")
@@ -247,6 +266,34 @@ export function analyze(
         message:
           "Remove unused exception for " + e.rule + " (" + e.reason + ").",
       });
+  // An override that turns off unused-override can only hide the findings of
+  // this rule, so those overrides are judged after all others.
+  for (const last of [false, true])
+    for (const [index, o] of (p.cfg.overrides ?? []).entries())
+      for (const [rule, value] of Object.entries(o.rules ?? {}) as [
+        Rule,
+        string,
+      ][])
+        if (
+          value === "off" &&
+          (rule === "unused-override") === last &&
+          !d.hidden.has(index + "\0" + rule)
+        )
+          d.add({
+            rule: "unused-override",
+            file: o.files[0],
+            override: { index, name: o.name, files: o.files, rule },
+            message:
+              "Remove " +
+              rule +
+              " from overrides[" +
+              index +
+              "]" +
+              (o.name ? " " + o.name : "") +
+              " (" +
+              o.files.join(", ") +
+              "). It hides no finding.",
+          });
   return d.findings.sort(
     (a, b) =>
       a.file.localeCompare(b.file) ||
