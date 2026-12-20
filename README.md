@@ -94,6 +94,23 @@ Paths use forward slashes and root-relative picomatch patterns. Each package man
 
 The default test patterns include test and spec suffixes and test, tests, **tests** and e2e directories. Tests and development files do not control production placement. Test helpers can use test consumers. The default development paths include scripts directories and configuration files. The `tests` and `development` lists replace their defaults. Use `generated` to skip analysis of generated sources. Use `ignore` to remove paths from discovery. Overrides apply in order. Lists of entry points, generated paths, tests and development files accumulate. Rule and alias keys merge.
 
+An override can have a `name`, for example the ticket that deletes it. An override with `targets` applies its `rules` only to the findings whose target matches one of the globs. The target is the imported module or, when the import does not resolve, the specifier. A finding with no target, for example `orphan` or `placement`, uses its file. Two owners can split the findings of one file by target:
+
+```json
+{
+  "overrides": [
+    {
+      "name": "#12 move the text modules to shared",
+      "files": ["apps/shop/**"],
+      "targets": ["apps/shop/src/i18n/**"],
+      "rules": { "directory-visibility": "off" }
+    }
+  ]
+}
+```
+
+An override with `targets` can change only `rules`.
+
 Set a rule to `"off"` or `"error"` under `rules`. Prefer a narrow exception with a reason. Match the source and resolved target, or the import specifier for direct imports. For a file-only finding, use the file as both paths.
 
 ```json
