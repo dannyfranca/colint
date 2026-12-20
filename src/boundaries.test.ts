@@ -418,3 +418,19 @@ test("an override with targets can change only rules", (t) => {
     /targets can change only rules/,
   );
 });
+test("an import into a generated file needs no directory visibility", (t) => {
+  const root = project(t, {
+    "migrations/meta/journal.json": "{}",
+    "src/database/memory.ts": 'import "../../migrations/meta/journal.json"',
+    "src/database/other.ts": 'import "../../migrations/meta/other.json"',
+    "migrations/meta/other.json": "{}",
+  });
+  const r = check(root, {
+    entrypoints: ["src/database/*.ts"],
+    generated: ["migrations/meta/journal.json"],
+  });
+  assert.deepEqual(
+    r.findings.map((f) => [f.rule, f.file]),
+    [["directory-visibility", "src/database/other.ts"]],
+  );
+});

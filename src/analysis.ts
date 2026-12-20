@@ -181,8 +181,10 @@ export class Diagnostics {
       });
       return;
     }
+    // A generator, not the team, chooses where a generated file lives.
     if (
       this.p.owner(file) === this.p.owner(to) &&
+      !this.p.generated(to) &&
       !visible(file, to, this.p.settings(file).colocation)
     )
       report({
