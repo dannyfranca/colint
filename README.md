@@ -66,7 +66,8 @@ Use the [JSON schema](schema.json) or import `defineConfig` from `@local/colint`
     "domain": ["apps/*/src/domain/**"]
   },
   "layerImports": { "domain": [], "view": ["domain"] },
-  "entrypoints": ["**/src/main.ts", "**/src/routes/**", "**/*.config.ts"],
+  "entrypoints": ["**/src/main.ts", "**/*.config.ts"],
+  "routes": { "roots": ["apps/*/src/routes"], "ignorePrefix": "-" },
   "generated": ["**/routeTree.gen.ts"],
   "colocation": {
     "sharedDirectories": ["shared"],
@@ -87,6 +88,7 @@ Paths use forward slashes and root-relative picomatch patterns. Each package man
 - **dependency** requires a declaration of each imported workspace. Production can use dependencies, peer dependencies or optional dependencies. Tests and development files can also use development dependencies.
 - **directory-visibility** permits files in the same directory and any descendant. For example, `orders/index.ts` can compose `orders/pay/card.ts`. That card can use `orders/shared/money.ts` and `orders/pay/fields.ts`. It cannot use `orders/refunds/form.ts`, `orders/index.ts` or `orders/refunds/shared/tax.ts`. A shared branch serves its parent's subtree. The same rules apply inside that branch. Set `ancestorImports` to `allow` to permit ordinary ancestor files.
 - **placement** proposes a location beside consumers in one directory or in the shared directory of their nearest common ancestor. **unnecessary-sharing** narrows a shared scope when one branch uses the file. Parent composition alone does not force a child file to move.
+- **routes** describes file-based route trees, such as TanStack Router. Each pattern in `roots` selects a route folder. If two route folders are nested, the outer folder is the root. The router reads each file in a root as a route, except a file with a path segment that starts with `ignorePrefix`. The default prefix is `-`. Colint makes each route file an entry point. Files under a prefixed path are ordinary modules. Placement never proposes a route path. It puts the file in a prefixed folder beside its consumers. The folder keeps the first prefixed folder of the file, else the name of its current folder, else the file name. For example, `src/billing/card.tsx` goes to `routes/_authed/-billing/card.tsx`. In a route tree, the prefixed form of a shared directory name, such as `-shared`, is also a shared directory. Outside a route tree, `-shared` is an ordinary folder. An override can replace `roots` or `ignorePrefix`. Do not include route files in `entrypoints`, because that also pins the prefixed modules.
 - **orphan** reports a production file with no direct production consumer. This is a review signal for entry points and unused files. A disconnected cycle can have consumers. Pin framework entry points in `entrypoints`. Exact manifest exports, main files, binaries and declaration files have fixed locations.
 - **cycle** and **workspace-cycle** show paths that close a cycle, including type edges. Workspace checks also include manifest dependencies. The report gives witnesses and does not enumerate every possible cycle.
 - **re-export** follows explicit named forwards inside a workspace and checks the original consumer. Namespace access, star expansion and arbitrary wrappers have no symbol tracing. Direct imports are still checked.
