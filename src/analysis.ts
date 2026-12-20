@@ -185,7 +185,7 @@ export class Diagnostics {
     if (
       this.p.owner(file) === this.p.owner(to) &&
       !this.p.generated(to) &&
-      !visible(file, to, this.p.settings(file).colocation)
+      !visible(file, to, this.p.colocation(file))
     )
       report({
         ...at,
@@ -239,8 +239,12 @@ export function analyze(
         ),
       ),
     ];
-    const move = home(file, consumers, names, (c, target) =>
-      visible(c, target, p.settings(c).colocation),
+    const layout = {
+      places: (dir: string) => p.places(file, dir, names),
+      shared: (dir: string) => p.shared(dir, names),
+    };
+    const move = home(file, consumers, layout, (c, target) =>
+      visible(c, target, p.colocation(c)),
     );
     if (move)
       d.add({
@@ -334,7 +338,7 @@ function forwarded(d: Diagnostics, edges: Edge[]) {
         const layer = group(e.from, p.cfg.layers),
           other = group(current, p.cfg.layers);
         if (
-          !visible(e.from, current, p.settings(e.from).colocation) ||
+          !visible(e.from, current, p.colocation(e.from)) ||
           (layer &&
             other &&
             layer !== other &&

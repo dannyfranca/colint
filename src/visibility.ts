@@ -1,4 +1,4 @@
-import { dirname, basename, join } from "node:path";
+import { dirname } from "node:path";
 export const inside = (file: string, dir: string) =>
   dir === "." || file === dir || file.startsWith(dir + "/");
 export function ancestor(a: string, b: string) {
@@ -6,7 +6,7 @@ export function ancestor(a: string, b: string) {
   return a;
 }
 type Policy = {
-  sharedDirectories: string[];
+  shared: (dir: string) => boolean;
   ancestorImports?: string;
   descendantImports?: string;
 };
@@ -18,7 +18,10 @@ export function visible(from: string, to: string, policy: Policy) {
   if (inside(d, t) && policy.ancestorImports === "allow") return true;
   const common = ancestor(d, t);
   const branch = t.slice(common === "." ? 0 : common.length + 1).split("/")[0];
-  return t !== common && policy.sharedDirectories.includes(branch);
+  return (
+    t !== common &&
+    policy.shared(common === "." ? branch : common + "/" + branch)
+  );
 }
 function between(top: string, dir: string) {
   const out: string[] = [];
@@ -29,15 +32,19 @@ function between(top: string, dir: string) {
   return out;
 }
 const depth = (d: string) => (d === "." ? 0 : d.split("/").length);
+/** Where a file can live in a folder, and which folders are shared. */
+export type Layout = {
+  places: (dir: string) => string[];
+  shared: (dir: string) => boolean;
+};
 export function home(
   file: string,
   users: string[],
-  names: string[],
+  layout: Layout,
   sees: (user: string, target: string) => boolean,
 ) {
   if (!users.length) return;
-  const base = basename(file),
-    current = dirname(file),
+  const current = dirname(file),
     dirs = users.map((f) => dirname(f)),
     common = dirs.reduce(ancestor);
   const valid = (target: string) => users.every((u) => sees(u, target));
@@ -46,19 +53,17 @@ export function home(
   const deeper = [...new Set(dirs.flatMap((d) => between(common, d)))].sort(
     (a, b) => depth(a) - depth(b) || a.localeCompare(b),
   );
-  const dest = [common, ...deeper]
-    .flatMap((d) => [join(d, base), ...names.map((n) => join(d, n, base))])
-    .find(valid);
+  const dest = [common, ...deeper].flatMap(layout.places).find(valid);
   if (!dest || dest === file) return;
   if (!valid(file)) return { rule: "placement" as const, destination: dest };
   const parts = current.split("/");
-  const idx = parts.findIndex(
-    (part, i) =>
-      names.includes(part) && !inside(common, parts.slice(0, i + 1).join("/")),
-  );
+  const idx = parts.findIndex((_, i) => {
+    const dir = parts.slice(0, i + 1).join("/");
+    return layout.shared(dir) && !inside(common, dir);
+  });
   if (idx >= 0) {
     const scope = parts.slice(0, idx).join("/") || ".";
-    if (scope === common && !valid(join(common, base))) return;
+    if (scope === common && !valid(layout.places(common)[0])) return;
     if (inside(common, scope))
       return { rule: "unnecessary-sharing" as const, destination: dest };
   }

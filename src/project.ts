@@ -6,13 +6,14 @@ import {
   statSync,
 } from "node:fs";
 import { execFileSync } from "node:child_process";
-import { dirname, join, relative, resolve } from "node:path";
+import { basename, dirname, join, relative, resolve } from "node:path";
 import { isBuiltin } from "node:module";
 import { ResolverFactory } from "oxc-resolver";
 import { exports as exported } from "resolve.exports";
 import { matches, settingsFor, validate, type Config } from "./config.ts";
 import { inside } from "./visibility.ts";
 import type { Request } from "./source.ts";
+import { routeTree, ignored, segments, type RouteTree } from "./routes.ts";
 export const isSource = (f: string) => /\.[mc]?[jt]sx?$/.test(f);
 export const skip = new Set([
   "node_modules",
@@ -130,6 +131,7 @@ export class Project {
   entries = new Set<string>();
   broad = new Set<string>();
   options = new Map<string, ReturnType<typeof settingsFor>>();
+  private trees = new Map<string, RouteTree | undefined>();
   private resolvers = new Map<string, ResolverFactory>();
   private owners = new Map<string, Workspace>();
   private localAliases = new Map<string, string[]>();
@@ -198,9 +200,68 @@ export class Project {
   dev(file: string) {
     return this.test(file) || matches(file, this.settings(file).development);
   }
+  tree(path: string) {
+    if (!this.trees.has(path))
+      this.trees.set(path, routeTree(path, this.settings(path).routes));
+    return this.trees.get(path);
+  }
+  route(path: string) {
+    const tree = isSource(path) ? this.tree(path) : undefined;
+    return tree && !ignored(path, tree) ? tree : undefined;
+  }
+  // The router reads each unprefixed path in a route tree as a route, so a
+  // module beside a route needs a prefixed folder.
+  places(file: string, dir: string, names: string[]) {
+    const base = basename(file);
+    return [join(dir, base), ...names.map((n) => join(dir, n, base))].flatMap(
+      (path) => {
+        const tree = this.route(path);
+        if (!tree) return [path];
+        const parent = dirname(path);
+        const folder =
+          parent === dir ? this.folder(file, names) : basename(parent);
+        const moved = join(dir, tree.prefix + folder, base);
+        return this.route(moved) ? [] : [moved];
+      },
+    );
+  }
+  // Keeping the current feature folder keeps related modules together.
+  private folder(file: string, names: string[]) {
+    const own = this.tree(file);
+    const strip = (name: string) =>
+      own && name.startsWith(own.prefix) ? name.slice(own.prefix.length) : name;
+    const usable = (name: string) => !!name && !names.includes(name);
+    if (own)
+      for (const s of segments(dirname(file), own))
+        if (s.startsWith(own.prefix) && usable(strip(s))) return strip(s);
+    const parent = dirname(file);
+    if (parent !== "." && parent !== this.owner(file).dir) {
+      const name = strip(basename(parent));
+      if (usable(name)) return name;
+    }
+    return basename(file).replace(/\..*$/, "") || basename(file);
+  }
+  shared(dir: string, names: string[]) {
+    const name = basename(dir),
+      tree = this.tree(dir);
+    return (
+      names.includes(name) ||
+      (!!tree &&
+        name.startsWith(tree.prefix) &&
+        names.includes(name.slice(tree.prefix.length)))
+    );
+  }
+  colocation(file: string) {
+    const c = this.settings(file).colocation;
+    return {
+      ...c,
+      shared: (dir: string) => this.shared(dir, c.sharedDirectories),
+    };
+  }
   fixed(file: string) {
     return (
       this.entries.has(file) ||
+      !!this.route(file) ||
       matches(file, this.settings(file).entrypoints) ||
       /\.d\.[mc]?ts$/.test(file) ||
       /^(?:.*\/)?colint.config.ts$/.test(file)
