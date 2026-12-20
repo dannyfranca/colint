@@ -40,6 +40,12 @@ const settings = {
       descendantImports: z.enum(["allow", "deny"]).optional(),
     })
     .optional(),
+  routes: z
+    .strictObject({
+      roots: list.optional(),
+      ignorePrefix: z.string().min(1).optional(),
+    })
+    .optional(),
 };
 const exception = z.strictObject({
   rule: z.enum(rules),
@@ -202,6 +208,8 @@ export function validate(input: Config) {
       )
     )
       throw Error("Shared directories must be names");
+    if (x.routes?.ignorePrefix?.includes("/"))
+      throw Error("The route ignore prefix must be part of a name");
   }
   return cfg;
 }
@@ -218,12 +226,15 @@ export function settingsFor(file: string, cfg: Config) {
     rules: { ...cfg.rules },
     aliases: { ...cfg.aliases },
     colocation: { sharedDirectories: ["shared"], ...cfg.colocation },
+    // TanStack Router ignores route paths with this prefix by default.
+    routes: { roots: [] as string[], ignorePrefix: "-", ...cfg.routes },
   };
   for (const o of cfg.overrides ?? [])
     if (!o.targets && matches(file, o.files)) {
       Object.assign(settings.rules, o.rules);
       Object.assign(settings.aliases, o.aliases);
       Object.assign(settings.colocation, o.colocation);
+      Object.assign(settings.routes, o.routes);
       for (const field of [
         "entrypoints",
         "generated",
