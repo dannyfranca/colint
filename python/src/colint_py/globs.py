@@ -1,6 +1,7 @@
+import itertools
 import re
 from collections.abc import Iterable
-from functools import lru_cache
+from functools import cache
 
 
 def _braces(pattern: str) -> list[str]:
@@ -18,7 +19,7 @@ def _braces(pattern: str) -> list[str]:
             depth -= 1
             if not depth:
                 cuts.append(i)
-                parts = [pattern[a + 1 : b] for a, b in zip(cuts, cuts[1:], strict=False)]
+                parts = [pattern[a + 1 : b] for a, b in itertools.pairwise(cuts)]
                 if len(parts) < 2:
                     break
                 return [
@@ -47,7 +48,7 @@ def _segment(segment: str) -> str:
     return out
 
 
-@lru_cache(maxsize=None)
+@cache
 def compiled(pattern: str) -> re.Pattern[str]:
     options = []
     for text in _braces(pattern.removeprefix("./")):
