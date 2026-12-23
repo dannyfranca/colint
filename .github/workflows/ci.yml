@@ -67,11 +67,46 @@ jobs:
             if (!check || !defineConfig || !plugin.rules.boundaries || !schema.properties) process.exit(1);
           '
 
+  python:
+    name: Python (${{ matrix.python }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: python
+    strategy:
+      fail-fast: false
+      matrix:
+        # 3.11 is the oldest version that `requires-python` permits.
+        python: ["3.11", "3.12", "3.14"]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          python-version: ${{ matrix.python }}
+          working-directory: python
+      - run: uv sync --locked
+      - run: uv run ruff check
+      - run: uv run ruff format --check
+      - run: uv run pytest
+      - name: Check colint-py with colint-py
+        run: uv run colint-py check --fresh
+      - name: Install the package in an empty project
+        run: |
+          uv build --out-dir "$RUNNER_TEMP/dist"
+          mkdir "$RUNNER_TEMP/consumer"
+          cd "$RUNNER_TEMP/consumer"
+          uv venv
+          uv pip install "$RUNNER_TEMP"/dist/*.whl
+          .venv/bin/colint-py report
+
   # Branch protection requires this one check, so the matrix can change freely.
   passed:
     name: CI passed
     if: always()
-    needs: [test, package]
+    needs: [test, package, python]
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
@@ -80,4 +115,4 @@ jobs:
           RESULTS: ${{ join(needs.*.result, ' ') }}
         run: |
           echo "$RESULTS"
-          test "$RESULTS" = "success success"
+          test "$RESULTS" = "success success success"

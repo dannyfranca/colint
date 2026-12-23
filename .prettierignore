@@ -1,1 +1,4 @@
 schema.json
+python/.colint-py/
+python/.pytest_cache/
+python/.venv/
