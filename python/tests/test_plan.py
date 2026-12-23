@@ -1,17 +1,8 @@
 import pytest
+from conftest import MISPLACED
 
 from colint_py.plan import plan
 from colint_py.subjects import subjects
-
-# `card` lives in `pay`, but only `report` uses it.
-MISPLACED = {
-    "app/__init__.py": "",
-    "app/pay/__init__.py": "",
-    "app/pay/card.py": "",
-    "app/report/__init__.py": "",
-    "app/report/view.py": "from app.pay import card\n",
-    "app/__main__.py": "from app.report import view\n",
-}
 
 
 def moves(result):
