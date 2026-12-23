@@ -8,7 +8,7 @@ from .parser import Parsed, parse
 from .paths import basename, dirname, inside, relative
 from .plan import Move, Risk
 from .resolver import Edge, Resolver
-from .rewrite import Edit, Review, rewrite
+from .rewrite import Edit, Review, rewrite, settle
 from .session import Session
 
 BATCH = 500
@@ -157,7 +157,9 @@ def prepare(session: Session, moves: list[Move], risks: list[Risk]) -> Change:
                 for f in c.holds:
                     held.setdefault(f, f"Cannot keep the import at {c.path}:{c.line}. {c}")
         if not held:
-            return Change(moves, skipped, edits, [*reviews, *mentions(moved, edits)], texts)
+            reviews += mentions(moved, edits)
+            settle(edits, reviews)
+            return Change(moves, skipped, edits, reviews, texts)
 
 
 def _tracked(root: str, files: list[str]) -> set[str]:

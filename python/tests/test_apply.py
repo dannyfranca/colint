@@ -190,10 +190,31 @@ def test_a_text_that_names_the_old_place_needs_a_review(repo):
     )
     found = [(r.file, r.line, r.spec) for r in change(repo).reviews]
     assert found == [
+        ("app/main.py", 3, "app.pay.card"),
         ("README.md", 1, "app/pay/card.py"),
         ("README.md", 1, "app.pay.card"),
-        ("app/main.py", 3, "app.pay.card"),
     ]
+
+
+def test_a_review_gives_the_line_after_the_changes(repo):
+    source = "from app.pay import bank, card\n\nNAME = 'app.pay.card'\n"
+    repo.write({**TREE, "app/main.py": source})
+    result = applied(repo)
+    [review] = result.reviews
+    assert (review.line, review.path_line) == (3, 4)
+    assert (
+        "app.pay.card" in (repo.root / "app/main.py").read_text().splitlines()[review.path_line - 1]
+    )
+
+
+def test_a_quoted_file_name_needs_a_review_if_it_identifies_the_module(repo):
+    tests = "from pathlib import Path\n\nSOURCE = Path('app/pay')\nCARD = SOURCE / 'card.py'\n"
+    repo.write({**TREE, "README.md": 'See "card.py".\n', "tests/test_card.py": tests})
+    assert [(r.file, r.line, r.spec) for r in change(repo).reviews] == [
+        ("tests/test_card.py", 4, "card.py")
+    ]
+    repo.write({"app/report/old/card.py": ""})
+    assert change(repo).reviews == []
 
 
 def test_an_import_that_would_reach_a_different_file_keeps_the_module(repo):

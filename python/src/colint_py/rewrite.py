@@ -29,9 +29,14 @@ class Edit:
     start: int
     end: int
     text: str
+    # The number of lines that the change adds.
+    grows: int
+    # The line in `path` after the changes. `line` is the line before them.
+    path_line: int = 0
 
     def dump(self) -> dict:
-        return {k: v for k, v in vars(self).items() if k not in ("start", "end", "text")}
+        hidden = ("start", "end", "text", "grows")
+        return {k: v for k, v in vars(self).items() if k not in hidden}
 
 
 @dataclass
@@ -45,6 +50,7 @@ class Review:
     spec: str
     reason: str
     holds: list[str] = field(default_factory=list)
+    path_line: int = 0
 
     def dump(self) -> dict:
         return dict(vars(self))
@@ -145,6 +151,7 @@ class Rewriter:
                 start + self.shift,
                 end + self.shift,
                 text,
+                text.count("\n") - self.source.count(b"\n", start, end),
             )
         )
 
@@ -566,3 +573,14 @@ def rewrite(moved: Moved) -> tuple[dict[str, bytes], list[Edit], list[Review]]:
         if done.edits:
             texts[file] = apply_edits(source, done.edits)
     return texts, edits, reviews
+
+
+def settle(edits: list[Edit], reviews: list[Review]):
+    """Gives each place its line after the changes."""
+    growing: dict[str, list[Edit]] = defaultdict(list)
+    for e in edits:
+        if e.grows:
+            growing[e.file].append(e)
+    for x in (*edits, *reviews):
+        before = (e.grows for e in growing[x.file] if (e.line, e.column) < (x.line, x.column))
+        x.path_line = x.line + sum(before)

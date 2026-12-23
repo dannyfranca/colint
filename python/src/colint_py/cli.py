@@ -74,7 +74,7 @@ def _options(argv: list[str] | None) -> argparse.Namespace:
 
 def _lines(change: Change, changed: list[Changed], dry: bool) -> list[str]:
     def place(x) -> str:
-        return f"{x.file if dry else x.path}:{x.line}"
+        return f"{x.file}:{x.line}" if dry else f"{x.path}:{x.path_line}"
 
     return [
         *(f"Changed target {c.path}:{c.line} {c}" for c in changed),

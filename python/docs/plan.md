@@ -57,7 +57,9 @@ A module and the tests that move with it are one group. If one stays, all stay.
 
 ### Places to review
 
-A `Review` line shows a text that still names the old place, such as a path in a document, a CI file or a settings file. Apply does not change these texts. It also cannot find a name that your code builds at run time.
+A `Review` line shows a text that still names the old place, such as a path in a document, a CI file or a settings file. The Python files come first. Apply does not change these texts, and your code can fail until you correct them. For example, `"shop.money:Total"` in a settings value loads the module by its old name.
+
+A line can also show a quoted file name, such as `ROOT / "money.py"`. Apply lists it only in the Python files of the same project, and only if one Python file of the project has this name. Apply cannot find a name that your code builds at run time.
 
 ### After the moves
 
