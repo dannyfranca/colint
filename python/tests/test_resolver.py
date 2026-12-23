@@ -97,6 +97,11 @@ def test_tests_import_their_neighbors(repo):
     assert repo.edges("tests/unit/test_a.py") == ["tests/unit/helper.py", "tests/shared.py"]
 
 
+def test_a_script_finds_the_module_beside_it_first(repo):
+    repo.write({"card.py": "", "tools/card.py": "", "tools/run.py": "import card\n"})
+    assert repo.edges("tools/run.py", development=["tools/**"]) == ["tools/card.py"]
+
+
 def test_external_names(repo):
     repo.write(
         {

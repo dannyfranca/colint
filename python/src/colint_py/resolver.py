@@ -57,14 +57,16 @@ class Resolver:
             found = [*self.p.matching(settings.source_roots), *self.p.source_roots(w)]
             found.sort(key=lambda d: not inside(d, w.dir))
             if key[1]:
-                found.append(self.p.basedir(file))
-                directory = dirname(file)
+                # Python and pytest put the folder of a script or a test before
+                # the installed packages.
+                near, directory = [self.p.basedir(file)], dirname(file)
                 while inside(directory, w.dir):
                     if directory in self._conftests:
-                        found.append(self.p.basedir(join(directory, "conftest.py")))
+                        near.append(self.p.basedir(join(directory, "conftest.py")))
                     if directory == ".":
                         break
                     directory = dirname(directory)
+                found = near + found
             found = self._roots[key] = list(dict.fromkeys(found))
         return found
 
