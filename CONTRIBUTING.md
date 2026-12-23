@@ -27,6 +27,18 @@ npm run check:package
 - If you change how Colint reads paths, start the [macOS workflow](.github/workflows/macos.yml) on your branch. Pull requests run only on Linux.
 - Use a [Conventional Commits](https://www.conventionalcommits.org) title, for example `fix(placement): keep the test with its subject`. The release notes use the titles of the pull requests.
 
+## Python version
+
+[`python/`](python/README.md) contains colint-py, the version of Colint for Python projects. It is an independent package with its own version and tests. It shares no code with the npm package. Use [uv](https://docs.astral.sh/uv/):
+
+```sh
+cd python
+uv run ruff format
+uv run ruff check
+uv run pytest
+uv run colint-py check
+```
+
 ## Release
 
 This section is for maintainers.

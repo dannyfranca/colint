@@ -12,6 +12,8 @@ Colint checks module boundaries and file locations in JavaScript and TypeScript 
 
 Colint has a CLI for the full project and an [Oxlint](https://oxc.rs) plugin for feedback on each import. Both use the same policy.
 
+For Python projects, see [colint-py](python/README.md).
+
 ## Install
 
 Colint requires Node.js 24 or later on Linux or macOS. Windows is not tested.
