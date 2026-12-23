@@ -29,7 +29,7 @@ TESTS = ["**/test_*.py", "**/*_test.py", "**/conftest.py", "**/tests/**"]
 # patterns apply only to the top folder of a project.
 PROJECT_TESTS = ["test/**"]
 PROJECT_DEVELOPMENT = [
-    "{scripts,docs,doc,examples,example,benchmarks}/**",
+    "{scripts,docs,doc,docs_src,examples,example,benchmarks}/**",
     "{setup,noxfile}.py",
 ]
 # A tool or a server starts these files by their names, so no module imports them.
