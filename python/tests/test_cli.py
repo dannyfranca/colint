@@ -95,6 +95,44 @@ def test_plan_saves_the_plan_of_the_report(misplaced, cli):
     assert proposal["generation"] == saved(misplaced)["generation"]
 
 
+def test_apply_moves_the_files_of_the_saved_plan(misplaced, cli):
+    cli("plan")
+    code, out = cli("plan", "--apply")
+    assert code == 0
+    assert out.splitlines()[:2] == [
+        "Move app/pay/card.py → app/report/card.py",
+        "Edit app/report/view.py:1 app.pay → app.report",
+    ]
+    assert "moves 1\nskipped 0\nedits 1\nreviews 0\nchanged 0\n" in out
+    assert (misplaced.root / "app/report/card.py").exists()
+    assert not (misplaced.root / "app/pay/card.py").exists()
+    assert saved(misplaced, "apply.json")["changed"] == []
+    assert saved(misplaced)["findings"] == []
+
+
+def test_a_dry_run_changes_no_file(misplaced, cli):
+    cli("plan")
+    before = {p: p.read_bytes() for p in misplaced.root.rglob("*") if p.is_file()}
+    code, out = cli("plan", "--apply", "--dry-run")
+    assert code == 0
+    assert out.endswith("Dry run. colint-py changed no file.\n")
+    data = json.loads(cli("plan", "--apply", "--dry-run", "--json")[1])
+    assert (data["moves"], data["edits"], len(data["changes"]["edits"])) == (1, 1, 1)
+    assert {p: p.read_bytes() for p in misplaced.root.rglob("*") if p.is_file()} == before
+
+
+def test_apply_refuses_an_old_plan(misplaced, cli):
+    message = "colint-py failed. Cannot read report.json. Run colint-py plan first.\n"
+    assert cli("plan", "--apply") == (2, message)
+    cli("plan")
+    cli("check")
+    assert "older than the report" in cli("plan", "--apply")[1]
+    cli("plan")
+    misplaced.write({"app/report/card.py": ""})
+    assert "changed after the plan" in cli("plan", "--apply")[1]
+    assert (misplaced.root / "app/pay/card.py").exists()
+
+
 def test_report_writes_one_page(repo, cli):
     repo.write({"app/a.py": "", "app/b.py": "import app.gone  # </script>\nimport app.a\n"})
     cli("report")
@@ -111,6 +149,8 @@ def test_report_writes_one_page(repo, cli):
         (["check", "extra"], "Unexpected argument extra."),
         (["explain"], "Explain needs the ID of a finding."),
         (["plan", "--staged"], "--staged works only with check."),
+        (["check", "--apply"], "--apply works only with plan."),
+        (["plan", "--dry-run"], "--dry-run works only with plan --apply."),
         (["list", "--limit", "-1"], "Argument --limit: expected"),
         (["list", "--lim", "1"], "Unrecognized arguments"),
         (["list"], "Cannot read report.json. Run colint-py check first."),

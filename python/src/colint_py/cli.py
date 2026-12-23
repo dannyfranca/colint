@@ -1,15 +1,17 @@
 import argparse
+import json
 import os
 import sys
 
+from .apply import Change, Changed, check_moves, move, prepare
 from .config import load_config
-from .output import View, show
+from .output import PAGE, View, bounded, show, size
 from .page import html
 from .paths import join, locate
 from .plan import Plan, plan
 from .session import Session
 from .staged import staged
-from .store import Store
+from .store import Store, StoreError
 from .watch import watch
 
 USAGE = """colint-py [check|list|explain ID|plan|report|watch] [options]
@@ -18,7 +20,10 @@ USAGE = """colint-py [check|list|explain ID|plan|report|watch] [options]
 --workspace DIR | --path PATH | --rule RULE | --cursor OFFSET | --limit N
 --json        Bounded JSON             --all           Explicit full output
 --fresh       Skip the parse cache     --help          Show usage
+plan --apply  Move the planned files   --dry-run       Show the changes only
 Exit status 0 clean, 1 violations, 2 execution error. Filters only change display."""
+# The findings that follow the changes need the rest of the page.
+CHANGES = 4000
 COMMANDS = ("check", "list", "explain", "plan", "report", "watch")
 
 
@@ -44,7 +49,7 @@ def _options(argv: list[str] | None) -> argparse.Namespace:
         parser.add_argument("--" + name)
     parser.add_argument("--limit", type=_count, default=10)
     parser.add_argument("--cursor", type=_count, default=0)
-    for name in ("staged", "json", "all", "fresh"):
+    for name in ("staged", "json", "all", "fresh", "apply", "dry-run"):
         parser.add_argument("--" + name, action="store_true")
     parser.add_argument("--help", "-h", action="store_true")
     o = parser.parse_intermixed_args(argv)
@@ -60,7 +65,24 @@ def _options(argv: list[str] | None) -> argparse.Namespace:
         parser.error("explain needs the ID of a finding")
     if o.staged and o.command != "check":
         parser.error("--staged works only with check")
+    if o.apply and o.command != "plan":
+        parser.error("--apply works only with plan")
+    if o.dry_run and not o.apply:
+        parser.error("--dry-run works only with plan --apply")
     return o
+
+
+def _lines(change: Change, changed: list[Changed], dry: bool) -> list[str]:
+    def place(x) -> str:
+        return f"{x.file if dry else x.path}:{x.line}"
+
+    return [
+        *(f"Changed target {c.path}:{c.line} {c}" for c in changed),
+        *(f"Move {m.source} → {m.target}" for m in change.moves),
+        *(f"Skip {s.move.source} → {s.move.target}. {s.risk}" for s in change.skipped),
+        *(f"Edit {place(e)} {e.spec} → {e.next}" for e in change.edits),
+        *(f"Review {place(r)} {r.spec}. {r.reason}" for r in change.reviews),
+    ]
 
 
 class Command:
@@ -97,6 +119,8 @@ class Command:
             return self._staged()
         if self.o.command == "watch":
             watch(self.store.out, self.o.config, self._start, self._check)
+        if self.o.apply:
+            return self._apply()
         session = self._session()
         if self.o.command == "check":
             return self._check(session)
@@ -149,6 +173,64 @@ class Command:
             info["page"] = self.store.path("report.html")
         self._print(report, info)
         return int(bool(report["findings"]))
+
+    def _planned(self) -> tuple[Session, Plan]:
+        """The saved plan, if the project did not change after it."""
+        report, saved = self.store.report("plan"), self.store.load("plan.json", "plan")
+        if report["generation"] != saved["generation"]:
+            raise StoreError("The plan is older than the report. Run colint-py plan again.")
+        session = self._session()
+        result = plan(session)
+        fresh = result.dump()
+        if any(fresh[k] != saved[k] for k in ("moves", "risks")):
+            raise StoreError(
+                "The files or the policy changed after the plan. Run colint-py plan again."
+            )
+        return session, result
+
+    def _apply(self) -> int:
+        session, result = self._planned()
+        change = prepare(session, result.moves, result.risks)
+        data = {
+            "moves": [m.dump() for m in change.moves],
+            "skipped": [s.dump() for s in change.skipped],
+            "edits": [e.dump() for e in change.edits],
+            "reviews": [r.dump() for r in change.reviews],
+        }
+        summary = {k: len(v) for k, v in data.items()}
+        if self.o.dry_run:
+            self._dry(change, summary, data)
+            return 0
+        move(self.root, change)
+        after = self._session()
+        changed = check_moves(session, after, change.moves)
+        report = after.report().dump()
+        data["changed"] = [c.dump() for c in changed]
+        self.store.publish(report, cache=after, extra=[("apply.json", data)])
+        if not self.o.json:
+            self._list(_lines(change, changed, False), f" in {self.store.path('apply.json')}")
+        info = {**summary, "changed": len(changed), "apply": self.store.path("apply.json")}
+        self._print(report, info, CHANGES)
+        return int(bool(changed or report["findings"]))
+
+    def _dry(self, change: Change, summary: dict, data: dict):
+        lines = _lines(change, [], True)
+        if self.o.json:
+            text = json.dumps({**summary, "changes": data})
+            if not self.o.all and size(text) > PAGE:
+                text = json.dumps({**summary, "truncated": True, "lines": bounded(lines, CHANGES)})
+            print(text)
+            return
+        self._list(lines, ". Use --all")
+        print(" ".join(f"{k} {v}" for k, v in summary.items()))
+        print("Dry run. colint-py changed no file.")
+
+    def _list(self, lines: list[str], rest: str):
+        page = bounded(lines, None if self.o.all else CHANGES)
+        for line in page:
+            print(line)
+        if len(page) < len(lines):
+            print(f"{len(lines) - len(page)} more lines{rest}.")
 
 
 def run(argv: list[str] | None = None) -> int:
