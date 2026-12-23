@@ -177,7 +177,7 @@ class Resolver:
         names = [path[len(r) + 1 :] if r != "." else path for r in roots if inside(path, r)]
         if any(matches(n.replace("/", "."), self.p.cfg.external) for n in names):
             return True
-        full = os.path.join(self.p.root, path)
+        full = os.path.join(self.p.checkout, path)
         return (
             any(path + s in self.p.paths for s in COMPILED)
             or os.path.exists(full + ".py")

@@ -46,8 +46,13 @@ def group(file: str, groups: dict[str, list[str]]) -> str | None:
 class Project:
     """The files, projects and policy of one repository."""
 
-    def __init__(self, root: str, cfg: Config, tree: "Tree | None" = None):
+    def __init__(
+        self, root: str, cfg: Config, tree: "Tree | None" = None, checkout: str | None = None
+    ):
         self.root = root
+        # A snapshot of the Git index lacks the ignored files, such as the
+        # output of a build. The checkout still has them.
+        self.checkout = checkout or root
         self.cfg = cfg
         self._settings: dict[str, Settings] = {}
         self._owners: dict[str, Workspace] = {}
@@ -90,7 +95,9 @@ class Project:
     def moved(self, moves: dict[str, str]) -> "Project":
         """The same project after the moves, without a change on the disk."""
         paths = {moves.get(p, p) for p in self.paths}
-        return Project(self.root, self.cfg, Tree(paths, self.workspaces, self.entries))
+        return Project(
+            self.root, self.cfg, Tree(paths, self.workspaces, self.entries), self.checkout
+        )
 
     @cached_property
     def packages(self) -> set[str]:

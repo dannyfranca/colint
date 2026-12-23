@@ -51,9 +51,15 @@ def read(path: str) -> CacheEntry:
 
 
 class Session:
-    def __init__(self, root: str, cfg: Config, cache: dict[str, CacheEntry] | None = None):
+    def __init__(
+        self,
+        root: str,
+        cfg: Config,
+        cache: dict[str, CacheEntry] | None = None,
+        checkout: str | None = None,
+    ):
         self.root = os.path.realpath(root)
-        self.project = Project(self.root, cfg)
+        self.project = Project(self.root, cfg, checkout=checkout)
         self.entries: dict[str, CacheEntry] = {}
         cache = cache or {}
         stale = []
