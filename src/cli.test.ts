@@ -53,6 +53,48 @@ test("check, list and explain bound the output without truncating the report", (
   );
   assert.equal(run(root, "check", "--invalid").status, 2);
 });
+test("the parse cache is reused only by the Colint version that wrote it", (t) => {
+  const root = project(t, {
+    "package.json": '{"version":"9.9.9"}',
+    "start.ts": 'const path = "./missing.ts"; import.meta.resolve(path);',
+    "colint.config.json": '{"entrypoints":["start.ts"]}',
+  });
+  const fresh = run(root, "check", "--fresh", "--json");
+  assert.equal(fresh.status, 1, fresh.err);
+  const expected = JSON.parse(fresh.out);
+  assert.ok(
+    expected.findings.some((f: { rule: string }) => f.rule === "unresolved"),
+  );
+
+  const file = root + "/.colint/cache.json";
+  const saved = JSON.parse(readFileSync(file, "utf8"));
+  const entry = saved.entries.find(([path]: [string]) => path === "start.ts");
+  assert.ok(entry);
+  // Keep the file identity unchanged, but simulate the old parser missing its edge.
+  entry[1].item.requests = [];
+  for (const metadata of [
+    { version: "0.0.0" },
+    { version: undefined },
+    { format: 4 },
+  ]) {
+    writeFileSync(file, JSON.stringify({ ...saved, ...metadata }));
+    const r = run(root, "check", "--json");
+    assert.equal(r.status, fresh.status, r.err + r.out);
+    assert.deepEqual(JSON.parse(r.out), expected);
+    const rewritten = JSON.parse(readFileSync(file, "utf8"));
+    assert.equal(typeof rewritten.version, "string");
+    assert.equal(rewritten.version, saved.version);
+    assert.notEqual(rewritten.version, "9.9.9");
+    assert.notEqual(
+      rewritten.format,
+      4,
+      "older releases must reject the new cache",
+    );
+  }
+
+  writeFileSync(file, JSON.stringify(saved));
+  assert.equal(run(root, "check", "--json").status, 0);
+});
 test("the Git index excludes worktree fixes and unstaged breakage", (t) => {
   const root = project(t, {
     "start.ts": 'import "./missing.ts"',

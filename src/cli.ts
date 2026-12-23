@@ -219,11 +219,22 @@ async function main() {
     show(saved);
     return;
   }
+  const { version } = JSON.parse(
+    readFileSync(new URL("../package.json", import.meta.url), "utf8"),
+  );
+  if (typeof version !== "string" || !version)
+    throw Error("Colint package version is missing");
+  // Version 4 readers do not check the package version.
+  const cacheFormat = 5;
   const cache: Cache = new Map();
   if (!o.fresh && !o.staged && existsSync(cacheFile)) {
     try {
       const saved = JSON.parse(readFileSync(cacheFile, "utf8"));
-      if (saved.root === root && saved.format === 4)
+      if (
+        saved.root === root &&
+        saved.format === cacheFormat &&
+        saved.version === version
+      )
         for (const [key, value] of saved.entries) cache.set(key, value);
     } catch {}
   }
@@ -243,7 +254,10 @@ async function main() {
     if (page) files.push(["report.html", page]);
     if (plan) files.push(["plan.json", { generation, ...plan }]);
     if (!o.staged)
-      files.push(["cache.json", { format: 4, root, entries: [...cache] }]);
+      files.push([
+        "cache.json",
+        { format: cacheFormat, version, root, entries: [...cache] },
+      ]);
     files.push(["report.json", { generation, root, staged: !!o.staged, ...r }]);
     save(files);
     show(
