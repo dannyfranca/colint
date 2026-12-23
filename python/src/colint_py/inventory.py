@@ -1,7 +1,7 @@
 import os
 import stat
-import subprocess
 
+from .git import git, names
 from .globs import matches
 
 SKIP = {
@@ -27,21 +27,15 @@ def is_source(path: str) -> bool:
 
 
 def _listed(root: str) -> list[str]:
-    out = subprocess.run(
-        ["git", "ls-files", "--cached", "--others", "--exclude-standard", "-z"],
-        cwd=root,
-        capture_output=True,
-        check=True,
-    ).stdout
-    return os.fsdecode(out).split("\0")
+    return names(git(root, "ls-files", "--cached", "--others", "--exclude-standard", "-z"))
 
 
 def _walked(root: str) -> list[str]:
     paths = []
-    for directory, folders, names in os.walk(root):
+    for directory, folders, files in os.walk(root):
         folders[:] = [f for f in folders if f not in SKIP]
         base = os.path.relpath(directory, root)
-        paths += [n if base == "." else base.replace(os.sep, "/") + "/" + n for n in names]
+        paths += [n if base == "." else base.replace(os.sep, "/") + "/" + n for n in files]
     return paths
 
 
@@ -64,9 +58,6 @@ def inventory(root: str, ignore: list[str]) -> list[str]:
         {
             p
             for p in paths
-            if p
-            and not SKIP.intersection(p.split("/"))
-            and not matches(p, ignore)
-            and _usable(root, p)
+            if not SKIP.intersection(p.split("/")) and not matches(p, ignore) and _usable(root, p)
         }
     )
