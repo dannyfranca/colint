@@ -9,6 +9,8 @@ DOTTED = re.compile(r"[^\W\d]\w*(?:\.[^\W\d]\w*)+(?::[^\W\d][\w.]*)?")
 GUARDED = {"ImportError", "ModuleNotFoundError", "Exception", "BaseException"}
 IMPORTERS = {"import_module", "__import__", "importorskip"}
 PATCHERS = {"patch", "setattr", "delattr"}
+# Code that reads these names can find its data files by its own location.
+LOCATION = {"__file__", "__package__", "__path__", "__spec__"}
 
 
 @dataclass
@@ -39,6 +41,8 @@ class Parsed:
     bound: set[str] = field(default_factory=set)
     script: bool = False
     extends_path: bool = False
+    # The line where the code first reads its own location, or zero.
+    located: int = 0
     issue: Issue | None = None
 
     def dump(self) -> dict:
@@ -54,6 +58,7 @@ class Parsed:
             bound=set(data["bound"]),
             script=data["script"],
             extends_path=data["extends_path"],
+            located=data["located"],
             issue=Issue(**data["issue"]) if data["issue"] else None,
         )
 
@@ -248,6 +253,9 @@ def parse(source: bytes, package: bool = False) -> Parsed:
                 and DOTTED.fullmatch(node.value)
             ):
                 out.mentions.append((node.value, node.lineno, column(node)))
+        elif isinstance(node, ast.Name):
+            if node.id in LOCATION:
+                out.located = min(out.located or node.lineno, node.lineno)
         else:
             if isinstance(node, ast.Call) and (kind := called(node)):
                 text = text_argument(node)

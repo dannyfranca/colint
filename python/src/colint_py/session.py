@@ -94,8 +94,10 @@ class Session:
     def check(self) -> list[Finding]:
         return analyze(self.project, self.graphs)
 
-    def report(self) -> Report:
-        p, edges = self.project, self.graphs.edges
+    def report(self, project: Project | None = None, graphs: Graphs | None = None) -> Report:
+        """The report of this session, or of a tree that a plan simulates."""
+        p, g = project or self.project, graphs or self.graphs
+        edges = g.edges
         consumers: dict[str, set[str]] = defaultdict(set)
         for e in edges:
             if e.target:
@@ -121,7 +123,7 @@ class Session:
                 if w.declared or w.dir == "."
             ],
             concentration=concentration[:50],
-            findings=self.check(),
+            findings=analyze(p, g),
         )
 
 
